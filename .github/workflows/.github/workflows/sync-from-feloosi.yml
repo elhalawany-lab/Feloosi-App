@@ -1,0 +1,41 @@
+# مزامنة: النسخة الكاملة في ريبو Feloosi هي المصدر، والريبو ده (Feloosi-App) بيتزامن معاها.
+# بيشتغل كل ساعة، أو يدويًا من تبويب Actions ← Run workflow.
+name: sync-from-feloosi
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Pull the app files from Feloosi (the source repo)
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/elhalawany-lab/Feloosi.git /tmp/src
+          rm -rf /tmp/src/.git /tmp/src/.github
+          rsync -a --delete \
+            --exclude '.git' --exclude '.github' \
+            /tmp/src/ "$GITHUB_WORKSPACE"/
+
+      - name: Commit and push if anything changed
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "feloosi-sync"
+          git config user.email "feloosi-sync@users.noreply.github.com"
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "already in sync"
+            exit 0
+          fi
+          git add -A
+          git commit -m "sync: mirror from Feloosi"
+          git push
