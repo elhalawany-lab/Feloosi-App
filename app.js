@@ -77,32 +77,38 @@ function onMainClick(e) {
     case 'about': showAbout(); break;
     case 'go-salary': ui.route = 'salary'; render(); break;
     case 'sal-settings': salarySettingsForm(); break;
-    case 'sal-save-first': {
-      const raw = (document.getElementById('salFirst') || {}).value || '';
-      const p = parseMoney(raw);
-      if (p.empty || !p.ok || p.value <= 0) { toast(p.empty ? S.v_amount_empty : S.v_amount_zero); return; }
-      setMeta('salary', Object.assign({}, state.meta.salary || {}, { manual: p.cents })).then(function () {
-        toast(S.sal_saved); render();
+    case 'sal-ot-add': otForm(); break;
+    case 'sal-day': {
+      const cyc = cycleForDate(todayStr());
+      const dt = el.dataset.date;
+      if (!isDateStr(dt)) break;
+      const att = attOf(cyc.key);
+      const i = att.absent.indexOf(dt);
+      if (i >= 0) att.absent.splice(i, 1); else att.absent.push(dt);
+      setAtt(cyc.key, { absent: att.absent }).then(function () {
+        toast(i >= 0 ? S.sal_saved : S.sal_absent + ': ' + dateLabel(dt));
+        render();
       });
       break;
     }
-    case 'sal-abs-add':
-    case 'sal-abs-del': {
+    case 'sal-ot-del': {
       const cyc = cycleForDate(todayStr());
-      const adj = salAdj(cyc.key);
-      const next = act === 'sal-abs-add' ? adj.abs + 1 : Math.max(0, adj.abs - 1);
-      setSalAdj(cyc.key, { abs: next, worked: null }).then(function () { render(); });
+      const dt = el.dataset.date;
+      const att = attOf(cyc.key);
+      delete att.ot[dt];
+      setAtt(cyc.key, { ot: att.ot }).then(function () { render(); });
       break;
     }
     case 'sal-record': {
       const cyc = cycleForDate(todayStr());
-      const m = cycleMoney(cyc);
-      if (!m) { toast(S.sal_need_title); break; }
+      const st = cycleStats(cyc);
+      if (!st.total) { toast(S.sal_ot_none); break; }
       const cat = (catsOf('income').find(function (c) { return c.name === S.sal_cat; }) || catsOf('income')[0] || {}).id;
-      /* المبلغ = المستحق الفعلي بعد الغياب، ومتوسم إنه دفعة دورة عشان ميتحسبش أساس شهري */
+      /* المبلغ = المستحق الفعلي (أيام الحضور + الإضافي)، ومتوسم إنه دفعة دورة عشان ميتحسبش أساس شهري */
       txForm(null, 'income', {
-        type: 'income', amt: m.accrued, cat_id: cat, date: cyc.payday,
-        note: 'دورة ' + cyc.label + ' — ' + dateLabel(cyc.start) + ' ← ' + dateLabel(cyc.end),
+        type: 'income', amt: st.total, cat_id: cat, date: cyc.payday,
+        note: cyc.label + ' — ' + dateLabel(cyc.start) + ' ← ' + dateLabel(cyc.end) +
+          ' — ' + st.present + ' يوم حضور' + (st.otHours ? ' + ' + st.otHours + ' ساعة إضافي' : ''),
         kind: 'salary_cycle', cycle_key: cyc.key
       });
       break;
