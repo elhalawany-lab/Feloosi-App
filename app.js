@@ -99,9 +99,11 @@ function onMainClick(e) {
       const m = cycleMoney(cyc);
       if (!m) { toast(S.sal_need_title); break; }
       const cat = (catsOf('income').find(function (c) { return c.name === S.sal_cat; }) || catsOf('income')[0] || {}).id;
+      /* المبلغ = المستحق الفعلي بعد الغياب، ومتوسم إنه دفعة دورة عشان ميتحسبش أساس شهري */
       txForm(null, 'income', {
-        type: 'income', amt: m.cycleTotal, cat_id: cat, date: cyc.payday,
-        note: cyc.label + ' — ' + dateLabel(cyc.start) + ' ← ' + dateLabel(cyc.end)
+        type: 'income', amt: m.accrued, cat_id: cat, date: cyc.payday,
+        note: 'دورة ' + cyc.label + ' — ' + dateLabel(cyc.start) + ' ← ' + dateLabel(cyc.end),
+        kind: 'salary_cycle', cycle_key: cyc.key
       });
       break;
     }
