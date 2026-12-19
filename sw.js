@@ -1,7 +1,10 @@
 /* فلوسي — service worker.
    الشبكة الأول لكل الملفات (HTML/JS/CSS) والكاش بديل للأوفلاين.
    كده أي نسخة جديدة بتوصل من أول فتحة على النت، ومفيش نسخة قديمة بتقعد متخزنة. */
-const CACHE = 'feloosi-v8';
+/* كل كاشات فلوسي بادئة بـfeloosi- — والـservice worker ده بيمسح كاشاته هو بس،
+   ومش بيلمس كاش أي تطبيق تاني على نفس الدومين. */
+const PREFIX = 'feloosi-';
+const CACHE = 'feloosi-v9';
 const ASSETS = [
   './',
   'index.html',
@@ -30,7 +33,9 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(
+      keys.filter(k => k.indexOf(PREFIX) === 0 && k !== CACHE).map(k => caches.delete(k))
+    ))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -47,8 +52,11 @@ self.addEventListener('fetch', e => {
       }
       return resp;
     }).catch(function () {
-      return caches.match(e.request, { ignoreSearch: true })
-        .then(hit => hit || caches.match('index.html', { ignoreSearch: true }));
+      /* الكاش بتاعنا بس — مش كاش تطبيق تاني على نفس الدومين */
+      return caches.open(CACHE)
+        .then(c => c.match(e.request, { ignoreSearch: true }))
+        .then(hit => hit || caches.open(CACHE).then(c => c.match('index.html', { ignoreSearch: true })))
+        .then(hit => hit || Response.error());
     })
   );
 });
