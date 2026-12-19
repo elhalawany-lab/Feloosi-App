@@ -1,9 +1,9 @@
 /* فلوسي — service worker.
    الشبكة الأول لكل الملفات (HTML/JS/CSS) والكاش بديل للأوفلاين.
    كده أي نسخة جديدة بتوصل من أول فتحة على النت، ومفيش نسخة قديمة بتقعد متخزنة. */
-/* كل كاشات فلوسي بادئة بـfeloosi- — والـservice worker ده بيمسح كاشاته هو بس،
-   ومش بيلمس كاش أي تطبيق تاني على نفس الدومين. */
-const PREFIX = 'feloosi-';
+/* الـservice worker ده بيمسح كاشاته هو بس (feloosi-vN) — ومش بيلمس كاش أي تطبيق
+   تاني على نفس الدومين، ولا كاش نسخة «الاختصار» اللي على /go/. */
+const OWN_CACHE = /^feloosi-v\d+$/;
 const CACHE = 'feloosi-v9';
 const ASSETS = [
   './',
@@ -34,7 +34,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(
-      keys.filter(k => k.indexOf(PREFIX) === 0 && k !== CACHE).map(k => caches.delete(k))
+      keys.filter(k => OWN_CACHE.test(k) && k !== CACHE).map(k => caches.delete(k))
     ))
     .then(() => self.clients.claim()));
 });
