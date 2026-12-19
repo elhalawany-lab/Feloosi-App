@@ -395,6 +395,7 @@ function viewCats() {
 function viewBackup() {
   let out = '<div class="card"><h2>' + S.backup_title + '</h2>' +
     '<div class="note">' + S.backup_explain + '</div>' +
+    '<div class="note sm" style="margin-top:8px">' + S.backup_same_origin + '</div>' +
     '<div class="row-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
     '<button class="btn small" type="button" data-act="export-json">' + S.export_json + '</button>' +
     '<button class="btn small sec" type="button" data-act="export-csv">' + S.export_csv + '</button>' +
