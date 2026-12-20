@@ -47,23 +47,33 @@ function cycleForDate(ds) {
 }
 
 /* ---------- الإعدادات ---------- */
+/* النظام: أجر اليوم = أساسي + بدل مواصلات. ساعة العمل بتتحسب من الأساسي بس،
+   وساعة الإضافي = ساعة العمل × 1.5. مثال بالافتراضي: ٤٢٠ + ٨٠ = ٥٠٠ يوم،
+   ٤٢٠ ÷ ١٠ = ٤٢ ساعة العمل، و٤٢ × ١.٥ = ٦٣ ساعة الإضافي. */
+const SAL_BASE_DEF = 42000, SAL_TRANSPORT_DEF = 8000, SAL_HOURS_DEF = 10;
 function salCfg() {
   const s = state.meta.salary || {};
+  const transport = (s.transport != null && s.transport >= 0) ? s.transport : SAL_TRANSPORT_DEF;
+  let baseDay = (s.baseDay && s.baseDay > 0) ? s.baseDay : 0;
+  if (!baseDay) {
+    /* ترحيل من نسخة 0.2.4: كان فيه «أجر اليوم» الواحد بس (٥٠٠) — الأساسي = اليوم − المواصلات */
+    baseDay = (s.dayRate && s.dayRate > 0) ? Math.max(0, s.dayRate - transport) : SAL_BASE_DEF;
+  }
+  const hours = (s.hours && s.hours > 0) ? s.hours : SAL_HOURS_DEF;
+  const hourRate = Math.round(baseDay / hours);
   return {
-    dayRate: (s.dayRate && s.dayRate > 0) ? s.dayRate : 50000,
-    otBasis: s.otBasis === 'div8' ? 'div8' : 'div10',
+    baseDay: baseDay,
+    transport: transport,
+    hours: hours,
+    dayTotal: baseDay + transport,
+    hourRate: hourRate,
+    otRate: Math.round(hourRate * 1.5),
     boundary: s.boundary === 'inclusive' ? 'inclusive' : 'exclusive'
   };
 }
-function otHourRate() {
-  const cfg = salCfg();
-  const base = Math.round(cfg.dayRate / (cfg.otBasis === 'div8' ? 8 : 10));
-  return Math.round(base * 1.5);
-}
-function otBaseHour() {
-  const cfg = salCfg();
-  return Math.round(cfg.dayRate / (cfg.otBasis === 'div8' ? 8 : 10));
-}
+/* ساعة العمل من الأساسي، والإضافي مرة ونص */
+function otHourRate() { return salCfg().otRate; }
+function otBaseHour() { return salCfg().hourRate; }
 
 /* ---------- الحضور والإضافي (لكل دورة) ---------- */
 function attOf(key) {
@@ -89,11 +99,11 @@ function cycleStats(cyc) {
     if (att.absent.indexOf(dt) >= 0) absentDays.push(dt);
   }
   const present = Math.max(0, elapsed - absentDays.length);
-  const daysPay = present * cfg.dayRate;
+  const daysPay = present * cfg.dayTotal;
   let otHours = 0;
   Object.keys(att.ot).forEach(function (k) { otHours += Number(att.ot[k]) || 0; });
   otHours = Math.round(otHours * 100) / 100;
-  const rate = otHourRate();
+  const rate = cfg.otRate;
   const otPay = Math.round(otHours * rate);
   return {
     cfg: cfg, att: att, elapsed: elapsed, absentDays: absentDays,
@@ -101,7 +111,7 @@ function cycleStats(cyc) {
     otHours: otHours, otRate: rate, otPay: otPay,
     total: daysPay + otPay,
     remainingDays: cyc.remainingDays,
-    remainingPay: cyc.remainingDays * cfg.dayRate
+    remainingPay: cyc.remainingDays * cfg.dayTotal
   };
 }
 
@@ -129,7 +139,7 @@ function viewSalary() {
   const st = cycleStats(cyc);
   let out = '<div class="card"><h2>' + S.sal_title +
     '<button class="h-act" type="button" data-act="sal-settings">⚙ ' + S.sal_settings + '</button></h2>' +
-    '<div class="note sm">' + esc(T('sal_explain3', { d: fmtMoney(st.cfg.dayRate), h: st.cfg.otBasis === 'div8' ? 8 : 10, r: fmtMoney(st.otRate) })) + '</div></div>';
+    '<div class="note sm">' + esc(T('sal_explain3', { t: fmtMoney(st.cfg.dayTotal), b: fmtMoney(st.cfg.baseDay), m: fmtMoney(st.cfg.transport), h: st.cfg.hours, r: fmtMoney(st.otRate) })) + '</div></div>';
 
   out += '<div class="card"><h2>' + cyc.label + '</h2>' +
     '<div class="rows">' +
@@ -142,7 +152,8 @@ function viewSalary() {
 
   /* الحضور */
   out += '<div class="card"><h2>' + S.sal_att_title + '</h2>' +
-    '<div class="note sm">' + esc(T('sal_att_hint', { d: fmtMoney(st.cfg.dayRate) })) + '</div>' +
+    '<div class="note sm">' + esc(T('sal_att_hint', { d: fmtMoney(st.cfg.dayTotal) })) + '</div>' +
+    '<div class="note sm">' + esc(T('sal_day_break', { t: fmtMoney(st.cfg.dayTotal), b: fmtMoney(st.cfg.baseDay), m: fmtMoney(st.cfg.transport) })) + '</div>' +
     '<div class="days">' + (function () {
       const cells = [];
       for (let i = 1; i <= cyc.days; i++) {
@@ -161,14 +172,14 @@ function viewSalary() {
     '<div class="kv"><span class="k">' + S.sal_absent + '</span><span class="v">' + st.absentDays.length + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_days_pay + estTag() + '</span><span class="v">' + fmtMoney(st.daysPay) + '</span></div>' +
     '</div>' +
-    '<div class="note sm" style="margin-top:6px">' + esc(T('sal_att_formula', { n: st.present, d: fmtMoney(st.cfg.dayRate), t: fmtMoney(st.daysPay) })) + '</div>' +
+    '<div class="note sm" style="margin-top:6px">' + esc(T('sal_att_formula', { n: st.present, d: fmtMoney(st.cfg.dayTotal), t: fmtMoney(st.daysPay) })) + '</div>' +
     '</div>';
 
   /* الإضافي */
   const otList = Object.keys(st.att.ot).sort();
   out += '<div class="card"><h2>' + S.sal_ot_title +
     '<button class="h-act" type="button" data-act="sal-ot-add">＋ ' + S.sal_ot_add + '</button></h2>' +
-    '<div class="note sm">' + esc(T('sal_ot_hint', { r: fmtMoney(st.otRate), b: fmtMoney(otBaseHour()) })) + '</div>' +
+    '<div class="note sm">' + esc(T('sal_ot_hint', { r: fmtMoney(st.otRate), b: fmtMoney(st.cfg.baseDay), h: st.cfg.hours, bh: fmtMoney(st.cfg.hourRate) })) + '</div>' +
     (otList.length
       ? '<div class="rows" style="margin-top:8px">' + otList.map(function (d) {
           const h = Number(st.att.ot[d]) || 0;
@@ -186,12 +197,15 @@ function viewSalary() {
 
   /* الإجمالي */
   out += '<div class="card"><h2>' + S.sal_total_title + '</h2><div class="rows">' +
+    '<div class="kv"><span class="k">' + S.sal_day_total + '</span><span class="v">' + fmtMoney(st.cfg.dayTotal) + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_days_pay + '</span><span class="v">' + fmtMoney(st.daysPay) + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_ot_pay + '</span><span class="v">' + fmtMoney(st.otPay) + '</span></div>' +
     '<div class="kv"><span class="k"><b>' + S.sal_due_total + '</b></span><span class="v"><b>' + fmtMoney(st.total) + '</b></span></div>' +
     '<div class="kv"><span class="k">' + S.sal_rest_of_cycle + '</span><span class="v">' + fmtMoney(st.remainingPay) + '</span></div>' +
     '</div>' +
-    '<div class="note sm" style="margin-top:6px">' + esc(T('sal_rest_note', { n: st.remainingDays, d: fmtMoney(st.cfg.dayRate) })) + '</div>' +
+    '<div class="note sm" style="margin-top:6px">' + esc(st.remainingDays > 0
+      ? T('sal_rest_note', { n: st.remainingDays, d: fmtMoney(st.remainingDays * st.cfg.dayTotal) })
+      : S.sal_rest_none) + '</div>' +
     '</div>';
 
   const pay = paydayMatch(cyc, st);
@@ -215,7 +229,7 @@ function otForm() {
     '<input id="otDate" type="date" value="' + todayStr() + '" min="' + cyc.start + '" max="' + cyc.end + '">' +
     '<label for="otHours">' + S.sal_ot_hours + ' <span class="req">*</span></label>' +
     '<input id="otHours" inputmode="decimal" dir="ltr" placeholder="2" >' +
-    '<div class="hint">' + esc(T('sal_ot_rate_hint', { r: fmtMoney(st.otRate) })) + '</div>' +
+    '<div class="hint">' + esc(T('sal_ot_rate_hint', { r: fmtMoney(st.otRate), b: fmtMoney(st.cfg.baseDay), h: st.cfg.hours, bh: fmtMoney(st.cfg.hourRate) })) + '</div>' +
     '<div class="row-actions">' +
     '<button class="btn" id="otSave">' + S.save + '</button>' +
     '<button class="btn sec" id="otCancel">' + S.cancel + '</button></div>'
@@ -236,19 +250,23 @@ function otForm() {
 }
 
 /* ---------- الإعدادات ---------- */
+/* في الإعدادات بنكتب الرقم نضيف (420) مش (420.00) */
+function inputMoney(cents) {
+  const v = (Number(cents) || 0) / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
 function salarySettingsForm() {
   const cfg = salCfg();
   const box = openModal(
     '<h3>' + S.sal_settings + '</h3>' +
-    '<label for="slDay">' + S.sal_day_rate + ' <span class="req">*</span></label>' +
-    '<input id="slDay" inputmode="decimal" dir="ltr" value="' + fmtMoney(cfg.dayRate) + '">' +
+    '<label for="slBase">' + S.sal_base + ' <span class="req">*</span></label>' +
+    '<input id="slBase" inputmode="decimal" dir="ltr" value="' + inputMoney(cfg.baseDay) + '">' +
+    '<label for="slTr">' + S.sal_transport + ' <span class="req">*</span></label>' +
+    '<input id="slTr" inputmode="decimal" dir="ltr" value="' + inputMoney(cfg.transport) + '">' +
+    '<label for="slHours">' + S.sal_hours + ' <span class="req">*</span></label>' +
+    '<input id="slHours" inputmode="numeric" dir="ltr" value="' + cfg.hours + '">' +
     '<div class="hint">' + S.amount_hint + '</div>' +
-    '<label for="slBasis">' + S.sal_ot_basis + '</label>' +
-    '<select id="slBasis">' +
-    '<option value="div10"' + (cfg.otBasis === 'div10' ? ' selected' : '') + '>' + S.sal_ot_div10 + '</option>' +
-    '<option value="div8"' + (cfg.otBasis === 'div8' ? ' selected' : '') + '>' + S.sal_ot_div8 + '</option>' +
-    '</select>' +
-    '<div class="hint">' + esc(T('sal_ot_preview', { r: fmtMoney(otHourRate()) })) + '</div>' +
+    '<div class="msg" id="slPrev"></div>' +
     '<label for="slBound">' + S.sal_boundary + '</label>' +
     '<select id="slBound">' +
     '<option value="exclusive"' + (cfg.boundary === 'exclusive' ? ' selected' : '') + '>' + S.sal_bound_excl + '</option>' +
@@ -258,15 +276,35 @@ function salarySettingsForm() {
     '<button class="btn" id="slSave">' + S.save + '</button>' +
     '<button class="btn sec" id="slCancel">' + S.cancel + '</button></div>'
   );
+  const prev = function () {
+    const b = parseMoney($('#slBase', box).value);
+    const m = parseMoney($('#slTr', box).value);
+    const h = Number(normDigits($('#slHours', box).value));
+    const el = $('#slPrev', box);
+    if (!b.ok || !m.ok || !(h > 0)) { el.textContent = ''; el.hidden = true; return; }
+    const hr = Math.round(b.cents / h);
+    const ot = Math.round(hr * 1.5);
+    el.hidden = false;
+    el.textContent = T('sal_calc_preview', { t: fmtMoney(b.cents + m.cents), bh: fmtMoney(hr), r: fmtMoney(ot) });
+  };
+  ['#slBase', '#slTr', '#slHours'].forEach(function (sel) { $(sel, box).oninput = prev; });
+  prev();
   $('#slCancel', box).onclick = closeModal;
   $('#slSave', box).onclick = async function () {
-    const p = parseMoney($('#slDay', box).value);
-    if (!p.ok || p.value <= 0) { showErrors(box, [S.v_amount_zero]); return; }
-    await setMeta('salary', Object.assign({}, state.meta.salary || {}, {
-      dayRate: p.cents,
-      otBasis: $('#slBasis', box).value === 'div8' ? 'div8' : 'div10',
+    const b = parseMoney($('#slBase', box).value);
+    const m = parseMoney($('#slTr', box).value);
+    const h = Number(normDigits($('#slHours', box).value));
+    const errs = [];
+    if (!b.ok || b.value <= 0) errs.push(S.v_sal_base);
+    if (!m.ok || m.value < 0) errs.push(S.v_sal_transport);
+    if (!(h > 0) || h > 24) errs.push(S.v_sal_hours);
+    if (errs.length) { showErrors(box, errs); return; }
+    const meta = Object.assign({}, state.meta.salary || {}, {
+      baseDay: b.cents, transport: m.cents, hours: h,
       boundary: $('#slBound', box).value === 'inclusive' ? 'inclusive' : 'exclusive'
-    }));
+    });
+    delete meta.dayRate; delete meta.otBasis;
+    await setMeta('salary', meta);
     closeModal(); toast(S.saved); render();
   };
 }
