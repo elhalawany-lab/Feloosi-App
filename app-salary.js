@@ -1,13 +1,17 @@
 /* فلوسي — صفحة المرتب.
    نظام محمود: أجر يوم حضور (افتراضي ٥٠٠ ج.م)، دوام ١٠ ساعات (٨ص ← ٦م)، وأي شغل بعد كده إضافي بساعة ونص.
    المستحق في الدورة = (أيام الحضور × أجر اليوم) + (ساعات الإضافي × أجر ساعة الإضافي).
-   الدورات: ٥ ← ٢٠ (تصرف ٣٠)، و٢١ ← ٤ من الشهر اللي بعده (تصرف ١٥). */
+   الدورات: ٦ ← ٢٠ (تصرف ٣٠)، و٢١ ← ٥ من الشهر اللي بعده (تصرف ١٥). */
 'use strict';
 
 /* ---------- حدود الدورة ---------- */
-function salBoundary() {
-  return (state.meta.salary || {}).boundary === 'inclusive' ? 'inclusive' : 'exclusive';
-}
+/* الحدود كلها في المكان الواحد ده. لو الشركة بتحسب عدد أيام ثابت لكل دورة
+   (مثلاً 15) اكتبه في fixedDays، والعد الفعلي بيتشال لوحده. */
+const SAL_CYCLE = {
+  a: { start: 6, end: 20, payday: 30 },   /* 6 ← 20، تصرف يوم 30 */
+  b: { start: 21, end: 5, payday: 15 },   /* 21 ← 5 من الشهر اللي بعده، تصرف يوم 15 */
+  fixedDays: null
+};
 function dayDate(cyc, i) {
   const d = new Date(cyc.start + 'T00:00:00');
   d.setDate(d.getDate() + (i - 1));
@@ -16,28 +20,27 @@ function dayDate(cyc, i) {
 function cycleForDate(ds) {
   const d = isDateStr(ds) ? ds : todayStr();
   const ym = d.slice(0, 7), day = Number(d.slice(8, 10));
-  const b = salBoundary();
-  let kind, startYm;
-  if (day >= 5 && day <= 20 && !(b === 'inclusive' && day === 5)) { kind = 'A'; startYm = ym; }
-  else if (day >= 21) { kind = 'B'; startYm = ym; }
-  else { kind = 'B'; startYm = addMonths(ym, -1); }
+  const A = SAL_CYCLE.a, B = SAL_CYCLE.b;
   let cyc;
-  if (kind === 'A') {
+  if (day >= A.start && day <= A.end) {
     cyc = {
-      kind: 'A', startYm: startYm, key: startYm + '-A',
-      start: startYm + '-05', end: startYm + '-20',
-      payday: startYm + '-' + pad2(Math.min(30, daysInMonth(startYm)))
+      kind: 'A', startYm: ym, key: ym + '-A',
+      start: ym + '-' + pad2(A.start), end: ym + '-' + pad2(A.end),
+      payday: ym + '-' + pad2(Math.min(A.payday, daysInMonth(ym)))
     };
   } else {
-    const nextYm = addMonths(startYm, 1);
-    const endDay = b === 'inclusive' ? 5 : 4;
+    /* يوم 21 وطالع: الدورة بدأت الشهر ده. يوم 5 أو أقل: بدأت الشهر اللي فات. */
+    const startYm = day >= B.start ? ym : addMonths(ym, -1);
+    const endYm = addMonths(startYm, 1);
     cyc = {
       kind: 'B', startYm: startYm, key: startYm + '-B',
-      start: startYm + '-21', end: nextYm + '-' + pad2(endDay),
-      payday: nextYm + '-15'
+      start: startYm + '-' + pad2(B.start), end: endYm + '-' + pad2(B.end),
+      payday: endYm + '-' + pad2(B.payday)
     };
   }
-  cyc.days = dayDiff(cyc.end, cyc.start) + 1;
+  /* عدد الأيام بالعد الفعلي (21 ديسمبر ← 5 يناير = 16، 6 ← 20 = 15) */
+  cyc.daysCounted = dayDiff(cyc.end, cyc.start) + 1;
+  cyc.days = (SAL_CYCLE.fixedDays > 0) ? SAL_CYCLE.fixedDays : cyc.daysCounted;
   const t = todayStr();
   cyc.dayIndex = Math.min(cyc.days, Math.max(1, dayDiff(t, cyc.start) + 1));
   cyc.remainingDays = Math.max(0, cyc.days - cyc.dayIndex);
@@ -67,8 +70,7 @@ function salCfg() {
     hours: hours,
     dayTotal: baseDay + transport,
     hourRate: hourRate,
-    otRate: Math.round(hourRate * 1.5),
-    boundary: s.boundary === 'inclusive' ? 'inclusive' : 'exclusive'
+    otRate: Math.round(hourRate * 1.5)
   };
 }
 /* ساعة العمل من الأساسي، والإضافي مرة ونص */
@@ -144,6 +146,7 @@ function viewSalary() {
   out += '<div class="card"><h2>' + cyc.label + '</h2>' +
     '<div class="rows">' +
     '<div class="kv"><span class="k">' + S.sal_from + '</span><span class="v txt">' + esc(dateLabel(cyc.start)) + ' ← ' + esc(dateLabel(cyc.end)) + '</span></div>' +
+    '<div class="kv"><span class="k">' + S.sal_cycle_days + '</span><span class="v">' + cyc.days + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_day_of + '</span><span class="v">' + cyc.dayIndex + ' / ' + cyc.days + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_days_left + '</span><span class="v">' + cyc.remainingDays + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_payday + '</span><span class="v txt">' + esc(dateLabel(cyc.payday)) +
@@ -267,11 +270,7 @@ function salarySettingsForm() {
     '<input id="slHours" inputmode="numeric" dir="ltr" value="' + cfg.hours + '">' +
     '<div class="hint">' + S.amount_hint + '</div>' +
     '<div class="msg" id="slPrev"></div>' +
-    '<label for="slBound">' + S.sal_boundary + '</label>' +
-    '<select id="slBound">' +
-    '<option value="exclusive"' + (cfg.boundary === 'exclusive' ? ' selected' : '') + '>' + S.sal_bound_excl + '</option>' +
-    '<option value="inclusive"' + (cfg.boundary === 'inclusive' ? ' selected' : '') + '>' + S.sal_bound_incl + '</option>' +
-    '</select>' +
+    '<div class="note sm">' + S.sal_cycles_note + '</div>' +
     '<div class="row-actions">' +
     '<button class="btn" id="slSave">' + S.save + '</button>' +
     '<button class="btn sec" id="slCancel">' + S.cancel + '</button></div>'
@@ -300,10 +299,9 @@ function salarySettingsForm() {
     if (!(h > 0) || h > 24) errs.push(S.v_sal_hours);
     if (errs.length) { showErrors(box, errs); return; }
     const meta = Object.assign({}, state.meta.salary || {}, {
-      baseDay: b.cents, transport: m.cents, hours: h,
-      boundary: $('#slBound', box).value === 'inclusive' ? 'inclusive' : 'exclusive'
+      baseDay: b.cents, transport: m.cents, hours: h
     });
-    delete meta.dayRate; delete meta.otBasis;
+    delete meta.dayRate; delete meta.otBasis; delete meta.boundary;
     await setMeta('salary', meta);
     closeModal(); toast(S.saved); render();
   };
