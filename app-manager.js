@@ -151,6 +151,8 @@ function viewManager() {
   out += '<div class="card"><h2>' + S.mgr_week_title + '</h2>' +
     '<div class="note">' + esc(rec || S.mgr_week_none) + '</div></div>';
 
+  out += aiCard();
+
   out += '<div class="card"><div class="note sm">' + S.mgr_note + '</div>' +
     '<div class="note sm" style="margin-top:6px">' + S.mgr_readonly + '</div></div>';
   return out;
