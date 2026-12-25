@@ -77,6 +77,7 @@ function onMainClick(e) {
     case 'about': showAbout(); break;
     case 'go-salary': ui.route = 'salary'; render(); break;
     case 'sal-settings': salarySettingsForm(); break;
+    case 'mgr-settings': mgrForm(); break;
     case 'sal-ot-add': otForm(); break;
     case 'sal-day': {
       const cyc = cycleForDate(todayStr());
