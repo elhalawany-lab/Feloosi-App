@@ -182,3 +182,11 @@ html[data-theme="dark"] .upd-banner{background:#12254d;color:#bfdbfe;border-colo
 .dcell.today{outline:2px solid var(--accent);outline-offset:1px}
 html[data-theme="dark"] .dcell.present{background:#064e3b;border-color:#065f46;color:#a7f3d0}
 html[data-theme="dark"] .dcell.absent{background:#7f1d1d;border-color:#991b1b;color:#fecaca}
+
+/* تحليل بالـAI */
+.ai-out { border: 1px solid rgba(0,0,0,.08); border-radius: 14px; padding: 12px 14px; background: rgba(79,70,229,.04); }
+.ai-out h4 { margin: 12px 0 6px; font-size: 15px; color: #4f46e5; }
+.ai-out h4:first-child { margin-top: 0; }
+.ai-out p { margin: 6px 0; line-height: 1.7; font-size: 14px; }
+.ai-out ul { margin: 6px 0; padding-inline-start: 20px; }
+.ai-out li { margin: 4px 0; line-height: 1.6; font-size: 14px; }
