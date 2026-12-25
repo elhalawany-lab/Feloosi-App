@@ -9,7 +9,7 @@ const AI_PROVIDER = {
   id: 'groq',
   name: 'Groq',
   url: 'https://api.groq.com/openai/v1/chat/completions',
-  model: 'llama-3.3-70b-versatile',
+  model: 'openai/gpt-oss-120b',
   keysUrl: 'https://console.groq.com/keys'
 };
 
@@ -162,6 +162,7 @@ async function aiRun() {
       body: JSON.stringify(body)
     });
     if (res.status === 401 || res.status === 403) { ui.aiError = S.ai_err_key; }
+    else if (res.status === 404) { ui.aiError = T('ai_err_model', { m: cfg.model }); }
     else if (res.status === 429) { ui.aiError = S.ai_err_busy; }
     else if (!res.ok) { ui.aiError = T('ai_err_generic', { m: res.status }); }
     else {
