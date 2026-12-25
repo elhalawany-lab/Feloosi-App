@@ -39,7 +39,7 @@ function billsWord(n) {
   if (n === 2) return S.bills_two;
   return n + ' ' + S.bills_many;
 }
-const SUB_ROUTES = ['report', 'cats', 'backup', 'salary'];
+const SUB_ROUTES = ['report', 'cats', 'backup', 'salary', 'manager'];
 
 function navOn(route) {
   return SUB_ROUTES.indexOf(route) >= 0 ? 'more' : route;
@@ -56,7 +56,7 @@ function render() {
   const views = {
     home: viewHome, month: viewMonth, bills: viewBills, jam: viewJam,
     sol: viewSol, more: viewMore, report: viewReport, cats: viewCats, backup: viewBackup,
-    salary: viewSalary
+    salary: viewSalary, manager: viewManager
   };
   const main = document.getElementById('main');
   try {
@@ -305,6 +305,7 @@ function viewMore() {
   const themeName = document.documentElement.dataset.theme === 'dark' ? S.theme_dark : S.theme_light;
   return '<div class="card">' +
     '<button class="linkrow" type="button" data-act="go" data-route="salary"><span class="lr">' + ico('money') + S.sal_title + '</span><span class="ar">‹</span></button>' +
+    '<button class="linkrow" type="button" data-act="go" data-route="manager"><span class="lr">' + ico('report') + S.mgr_title + '</span><span class="ar">‹</span></button>' +
     '<button class="linkrow" type="button" data-act="go" data-route="report"><span class="lr">' + ico('report') + S.report + '</span><span class="ar">‹</span></button>' +
     '<button class="linkrow" type="button" data-act="go" data-route="cats"><span class="lr">' + ico('cats') + S.categories + '</span><span class="ar">‹</span></button>' +
     '<button class="linkrow" type="button" data-act="go" data-route="backup"><span class="lr">' + ico('backup') + S.backup + '</span><span class="ar">‹</span></button>' +
