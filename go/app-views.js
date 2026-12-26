@@ -1,7 +1,7 @@
 /* فلوسي — الشاشات. كل رقم بيتحسب من السجلات (app-data.js)، ومفيش أرقام افتراضية. */
 'use strict';
 
-const ui = { route: 'home', month: ymNow(), solFilter: 'all', importData: null };
+const ui = { route: 'home', month: ymNow(), solFilter: 'all', importData: null, salSel: null };
 
 /* التنقل: زوّد بند جديد هنا وبس — الشريط السفلي بيتظبط لوحده */
 const NAV = [
