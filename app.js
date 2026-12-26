@@ -1,6 +1,26 @@
 /* فلوسي — التشغيل: التنقل، الأحداث، المظهر، الأوفلاين */
 'use strict';
 
+/* دوسة مطوّلة على يوم في المرتب = تسجيل إضافي له اليوم ده */
+let lpFired = false;
+function bindSalaryLongPress() {
+  const mainEl = document.getElementById('main');
+  let timer = null;
+  const clear = function () { if (timer) { clearTimeout(timer); timer = null; } };
+  mainEl.addEventListener('pointerdown', function (e) {
+    const cell = e.target && e.target.closest ? e.target.closest('[data-act="sal-day"]') : null;
+    if (!cell || cell.disabled) return;
+    clear();
+    timer = setTimeout(function () {
+      timer = null;
+      lpFired = true;
+      otForm(cell.dataset.date);
+    }, 500);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { mainEl.addEventListener(ev, clear); });
+  mainEl.addEventListener('scroll', clear, true);
+}
+
 function onMainClick(e) {
   const navBtn = e.target.closest('[data-nav]');
   if (navBtn) {
@@ -81,8 +101,19 @@ function onMainClick(e) {
     case 'ai-settings': aiForm(); break;
     case 'ai-run': aiRun(); break;
     case 'sal-ot-add': otForm(); break;
+    case 'sal-cyc-prev': ui.salSel = cycleShift(cycleByKey(ui.salSel).key, -1); render(); break;
+    case 'sal-cyc-next': ui.salSel = cycleShift(cycleByKey(ui.salSel).key, 1); render(); break;
+    case 'sal-cyc-today': {
+      ui.salSel = null;
+      render();
+      const tc = document.querySelector('.dcell.today');
+      if (tc && tc.scrollIntoView) tc.scrollIntoView({ block: 'center' });
+      break;
+    }
     case 'sal-day': {
-      const cyc = cycleForDate(todayStr());
+      /* الدوسة الطويلة بتفتح الإضافي، مش بتحوّل اليوم */
+      if (lpFired) { lpFired = false; break; }
+      const cyc = cycleByKey(ui.salSel);
       const dt = el.dataset.date;
       if (!isDateStr(dt)) break;
       const att = attOf(cyc.key);
@@ -90,24 +121,26 @@ function onMainClick(e) {
       if (i >= 0) att.absent.splice(i, 1); else att.absent.push(dt);
       setAtt(cyc.key, { absent: att.absent }).then(async function () {
         toast(i >= 0 ? S.sal_saved : S.sal_absent + ': ' + dateLabel(dt));
+        await syncCycle(cyc, true);
         try { await syncSalaryIncome(); } catch (e) {}
         render();
       });
       break;
     }
     case 'sal-ot-del': {
-      const cyc = cycleForDate(todayStr());
+      const cyc = cycleByKey(ui.salSel);
       const dt = el.dataset.date;
       const att = attOf(cyc.key);
       delete att.ot[dt];
       setAtt(cyc.key, { ot: att.ot }).then(async function () {
+        await syncCycle(cyc, true);
         try { await syncSalaryIncome(); } catch (e) {}
         render();
       });
       break;
     }
     case 'sal-record': {
-      const cyc = cycleForDate(todayStr());
+      const cyc = cycleByKey(ui.salSel);
       const st = cycleStats(cyc);
       if (!st.total) { toast(S.sal_ot_none); break; }
       const cat = (catsOf('income').find(function (c) { return c.name === S.sal_cat; }) || catsOf('income')[0] || {}).id;
@@ -173,6 +206,7 @@ async function boot() {
   if (pill) pill.textContent = 'v' + APP_VERSION;
   /* على مستوى الصفحة كلها: أزرار الشريط السفلي بره #main، ولو سمعنا على #main بس التبويبات مش هتفتح */
   document.addEventListener('click', onMainClick);
+  bindSalaryLongPress();
   document.getElementById('main').addEventListener('change', function (e) {
     if (e.target && e.target.id === 'importFile') {
       const f = e.target.files && e.target.files[0];

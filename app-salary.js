@@ -49,6 +49,67 @@ function cycleForDate(ds) {
   return cyc;
 }
 
+/* ---------- التنقل بين الدورات ---------- */
+/* الدورة المختارة في الشاشة (ui.salSel = مفتاحها)، وnull معناها دورة النهارده. */
+function cycleByKey(key) {
+  const m = /^(\d{4}-\d{2})-(A|B)$/.exec(String(key || ''));
+  if (!m) return cycleForDate(todayStr());
+  /* تاريخ جوه الدورة عشان نبنيها بنفس دالة الحدود */
+  const probe = m[2] === 'A' ? m[1] + '-10' : m[1] + '-25';
+  const c = cycleForDate(probe);
+  return c.key === key ? c : cycleForDate(todayStr());
+}
+function cycleShift(key, n) {
+  const m = /^(\d{4}-\d{2})-(A|B)$/.exec(String(key || ''));
+  if (!m) return cycleForDate(todayStr()).key;
+  let ym = m[1], k = m[2];
+  if (n > 0) {
+    if (k === 'A') { k = 'B'; } else { ym = addMonths(ym, 1); k = 'A'; }
+  } else {
+    if (k === 'B') { k = 'A'; } else { ym = addMonths(ym, -1); k = 'B'; }
+  }
+  return ym + '-' + k;
+}
+function cycleStatus(cyc) {
+  const t = todayStr();
+  if (t < cyc.start) return 'up';
+  if (t > cyc.end) return 'closed';
+  return 'open';
+}
+function cycleHead(cyc) {
+  const c = cyc.kind === 'A' ? SAL_CYCLE.a : SAL_CYCLE.b;
+  return T('sal_cyc_head', { a: c.start, b: c.end, d: dateLabel(cyc.payday) });
+}
+function cycleBadge(cyc) {
+  const stt = cycleStatus(cyc);
+  const lbl = stt === 'open' ? S.sal_st_open : stt === 'closed' ? S.sal_st_closed : S.sal_st_up;
+  return ' <span class="badge ' + (stt === 'open' ? 'ok' : 'mut') + '">' + esc(lbl) + '</span>';
+}
+/* خلية يوم واحدة: اسم اليوم + رقمه + التاريخ، وحالتها واضحة من لونها */
+function dayCell(cyc, st, i) {
+  const dt = dayDate(cyc, i);
+  const wd = DAYS_AR[new Date(dt + 'T00:00:00').getDay()];
+  const isFuture = i > st.elapsed;
+  const isAbsent = st.absentDays.indexOf(dt) >= 0;
+  const isToday = dt === todayStr();
+  const otH = Number(st.att.ot[dt]) || 0;
+  const state = isFuture ? 'future' : isAbsent ? 'absent' : 'present';
+  const lbl = isFuture ? S.sal_day_future : isAbsent ? S.sal_day_absent : S.sal_day_present;
+  return '<button type="button" class="dcell ' + state + (isToday ? ' today' : '') + (otH ? ' hasot' : '') + '"' +
+    (isFuture ? ' disabled aria-disabled="true"' : ' data-act="sal-day" data-date="' + dt + '"') +
+    ' aria-label="' + esc(wd + ' ' + dateLabel(dt) + ' — ' + lbl + (otH ? ' + ' + otH + ' ' + S.sal_hour_short : '')) + '">' +
+    '<span class="dw">' + esc(wd) + '</span>' +
+    '<span class="dn">' + i + '</span>' +
+    '<span class="dd">' + dt.slice(8, 10) + '/' + dt.slice(5, 7) + '</span>' +
+    (otH ? '<span class="otl">+' + otH + ' ' + S.sal_hour_short + '</span>' : '') +
+    '</button>';
+}
+function dayCells(cyc, st) {
+  const cells = [];
+  for (let i = 1; i <= cyc.days; i++) cells.push(dayCell(cyc, st, i));
+  return cells.join('');
+}
+
 /* ---------- الإعدادات ---------- */
 /* النظام: أجر اليوم = أساسي + بدل مواصلات. ساعة العمل بتتحسب من الأساسي بس،
    وساعة الإضافي = ساعة العمل × 1.5. مثال بالافتراضي: ٤٢٠ + ٨٠ = ٥٠٠ يوم،
@@ -199,15 +260,23 @@ async function syncSalaryIncome() {
 function estTag() { return ' <span class="badge mut">' + S.sal_est + '</span>'; }
 
 function viewSalary() {
-  const cyc = cycleForDate(todayStr());
+  const cyc = cycleByKey(ui.salSel);
   const st = cycleStats(cyc);
+  const status = cycleStatus(cyc);
   let out = '<div class="card"><h2>' + S.sal_title +
     '<button class="h-act" type="button" data-act="sal-settings">⚙ ' + S.sal_settings + '</button></h2>' +
     '<div class="note sm">' + esc(T('sal_explain3', { t: fmtMoney(st.cfg.dayTotal), b: fmtMoney(st.cfg.baseDay), m: fmtMoney(st.cfg.transport), h: st.cfg.hours, r: fmtMoney(st.otRate) })) + '</div></div>';
 
-  out += '<div class="card"><h2>' + cyc.label + '</h2>' +
+  out += '<div class="card"><h2>' + esc(cycleHead(cyc)) + cycleBadge(cyc) +
+    (ui.salSel ? '<button class="h-act" type="button" data-act="sal-cyc-today">' + S.sal_cyc_today + '</button>' : '') + '</h2>' +
+    '<div class="cyc-nav">' +
+    '<button type="button" class="cyc-btn" data-act="sal-cyc-prev" aria-label="' + S.sal_cyc_prev + '">›</button>' +
+    '<div class="cyc-mid">' + esc(dateLabel(cyc.start)) + ' ← ' + esc(dateLabel(cyc.end)) + '</div>' +
+    '<button type="button" class="cyc-btn" data-act="sal-cyc-next" aria-label="' + S.sal_cyc_next + '">‹</button>' +
+    '</div>' +
+    (status === 'up' ? '<div class="note sm">' + esc(S.sal_cyc_up_note) + '</div>' : '') +
+    (status === 'closed' ? '<div class="note sm">' + esc(S.sal_cyc_closed_note) + '</div>' : '') +
     '<div class="rows">' +
-    '<div class="kv"><span class="k">' + S.sal_from + '</span><span class="v txt">' + esc(dateLabel(cyc.start)) + ' ← ' + esc(dateLabel(cyc.end)) + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_cycle_days + '</span><span class="v">' + cyc.days + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_day_of + '</span><span class="v">' + cyc.dayIndex + ' / ' + cyc.days + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_days_left + '</span><span class="v">' + cyc.remainingDays + '</span></div>' +
@@ -219,19 +288,8 @@ function viewSalary() {
   out += '<div class="card"><h2>' + S.sal_att_title + '</h2>' +
     '<div class="note sm">' + esc(T('sal_att_hint', { d: fmtMoney(st.cfg.dayTotal) })) + '</div>' +
     '<div class="note sm">' + esc(T('sal_day_break', { t: fmtMoney(st.cfg.dayTotal), b: fmtMoney(st.cfg.baseDay), m: fmtMoney(st.cfg.transport) })) + '</div>' +
-    '<div class="days">' + (function () {
-      const cells = [];
-      for (let i = 1; i <= cyc.days; i++) {
-        const dt = dayDate(cyc, i);
-        const isFuture = i > st.elapsed;
-        const isAbsent = st.absentDays.indexOf(dt) >= 0;
-        const isToday = dt === todayStr();
-        cells.push('<button type="button" class="dcell ' + (isAbsent ? 'absent' : isFuture ? 'future' : 'present') + (isToday ? ' today' : '') + '"' +
-          (isFuture ? ' disabled' : ' data-act="sal-day" data-date="' + dt + '"') + '>' +
-          '<span class="dn">' + i + '</span><span class="dd">' + dt.slice(8, 10) + '/' + dt.slice(5, 7) + '</span></button>');
-      }
-      return cells.join('');
-    })() + '</div>' +
+    '<div class="note sm" style="margin-top:8px">' + esc(S.sal_day_hint2) + '</div>' +
+    '<div class="days">' + dayCells(cyc, st) + '</div>' +
     '<div class="rows" style="margin-top:10px">' +
     '<div class="kv"><span class="k">' + S.sal_present + '</span><span class="v">' + st.present + ' / ' + st.elapsed + '</span></div>' +
     '<div class="kv"><span class="k">' + S.sal_absent + '</span><span class="v">' + st.absentDays.length + '</span></div>' +
@@ -291,22 +349,37 @@ function viewSalary() {
 }
 
 /* ---------- تسجيل ساعات إضافي ---------- */
-function otForm() {
-  const cyc = cycleForDate(todayStr());
+function otForm(dtArg) {
+  const cyc = cycleByKey(ui.salSel);
   const st = cycleStats(cyc);
+  const inCyc = function (d) { return isDateStr(d) && d >= cyc.start && d <= cyc.end; };
+  const defDate = inCyc(dtArg) ? dtArg : (inCyc(todayStr()) ? todayStr() : cyc.start);
+  const hadOt = Number(attOf(cyc.key).ot[defDate]) || 0;
   const box = openModal(
-    '<h3>' + S.sal_ot_add + '</h3>' +
+    '<h3>' + esc(dtArg ? T('sal_ot_day_title', { d: dateLabel(defDate) }) : S.sal_ot_add) + '</h3>' +
     '<div class="note sm">' + esc(T('sal_ot_form_hint', { s: dateLabel(cyc.start), e: dateLabel(cyc.end) })) + '</div>' +
     '<label for="otDate">' + S.date + '</label>' +
-    '<input id="otDate" type="date" value="' + todayStr() + '" min="' + cyc.start + '" max="' + cyc.end + '">' +
+    '<input id="otDate" type="date" value="' + defDate + '" min="' + cyc.start + '" max="' + cyc.end + '">' +
     '<label for="otHours">' + S.sal_ot_hours + ' <span class="req">*</span></label>' +
     '<input id="otHours" inputmode="decimal" dir="ltr" placeholder="2" >' +
     '<div class="hint">' + esc(T('sal_ot_rate_hint', { r: fmtMoney(st.otRate), b: fmtMoney(st.cfg.baseDay), h: st.cfg.hours, bh: fmtMoney(st.cfg.hourRate) })) + '</div>' +
+    (hadOt ? '<div class="note sm">' + esc(T('sal_ot_day_title', { d: dateLabel(defDate) }) + ' — ' + hadOt + ' ' + S.sal_hour_short) + '</div>' : '') +
     '<div class="row-actions">' +
     '<button class="btn" id="otSave">' + S.save + '</button>' +
+    (hadOt ? '<button class="btn sec" id="otClear">' + S.sal_ot_day_clear + '</button>' : '') +
     '<button class="btn sec" id="otCancel">' + S.cancel + '</button></div>'
   );
   $('#otCancel', box).onclick = closeModal;
+  if (hadOt) {
+    $('#otClear', box).onclick = async function () {
+      const att = attOf(cyc.key);
+      delete att.ot[defDate];
+      await setAtt(cyc.key, { ot: att.ot });
+      await syncCycle(cyc, true);
+      try { await syncSalaryIncome(); } catch (e) {}
+      closeModal(); toast(S.saved); render();
+    };
+  }
   $('#otSave', box).onclick = async function () {
     const dt = $('#otDate', box).value;
     const p = parseMoney($('#otHours', box).value);
@@ -317,6 +390,7 @@ function otForm() {
     const att = attOf(cyc.key);
     att.ot[dt] = Math.round(((Number(att.ot[dt]) || 0) + p.value) * 100) / 100;
     await setAtt(cyc.key, { ot: att.ot });
+    await syncCycle(cyc, true);
     try { await syncSalaryIncome(); } catch (e) {}
     closeModal(); toast(S.saved); render();
   };
