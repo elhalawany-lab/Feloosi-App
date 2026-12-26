@@ -85,6 +85,8 @@ function txForm(existing, presetType, preset) {
         type: type, amt: v.cents, cat_id: draft.cat_id, date: draft.date,
         ym: ymOf(draft.date), note: draft.note, updated_at: nowIso()
       });
+      /* لو عدّل حركة المرتب التلقائية بإيده، بقت حركته هو: بنشيل وسم الدورة عشان الحساب ميعدهاش */
+      if (existing && rec.kind === 'salary_cycle') { delete rec.kind; delete rec.cycle_key; }
       if (!existing && pre.kind) rec.kind = pre.kind;
       if (!existing && pre.cycle_key) rec.cycle_key = pre.cycle_key;
       await saveTx(rec);

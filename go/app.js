@@ -88,8 +88,9 @@ function onMainClick(e) {
       const att = attOf(cyc.key);
       const i = att.absent.indexOf(dt);
       if (i >= 0) att.absent.splice(i, 1); else att.absent.push(dt);
-      setAtt(cyc.key, { absent: att.absent }).then(function () {
+      setAtt(cyc.key, { absent: att.absent }).then(async function () {
         toast(i >= 0 ? S.sal_saved : S.sal_absent + ': ' + dateLabel(dt));
+        try { await syncSalaryIncome(); } catch (e) {}
         render();
       });
       break;
@@ -99,7 +100,10 @@ function onMainClick(e) {
       const dt = el.dataset.date;
       const att = attOf(cyc.key);
       delete att.ot[dt];
-      setAtt(cyc.key, { ot: att.ot }).then(function () { render(); });
+      setAtt(cyc.key, { ot: att.ot }).then(async function () {
+        try { await syncSalaryIncome(); } catch (e) {}
+        render();
+      });
       break;
     }
     case 'sal-record': {
@@ -182,6 +186,7 @@ async function boot() {
   });
   try {
     await loadAll();
+    try { await syncSalaryIncome(); } catch (e) {}
   } catch (err) {
     document.getElementById('main').innerHTML =
       '<div class="card"><div class="msg bad">مش قادر أفتح قاعدة البيانات على الجهاز. جرّب تقفل التطبيق وتفتحه تاني.</div></div>';

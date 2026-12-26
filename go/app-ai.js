@@ -91,17 +91,19 @@ function aiFmt(text) {
 /* ---------- الشاشة ---------- */
 function aiCard() {
   const cfg = aiCfg();
+  const hasData = mgrData().hasData;
   let out = '<div class="card"><h2>' + S.ai_title +
     '<button class="h-act" type="button" data-act="ai-settings">⚙ ' + S.ai_settings + '</button></h2>' +
     '<div class="note sm">' + S.ai_sub + '</div>';
-  if (!cfg.key) {
-    out += '<div class="note">' + S.ai_no_key + '</div>' +
-      '<div class="row-actions"><button class="btn" type="button" data-act="ai-settings">' + S.ai_connect + '</button></div>';
-  } else {
-    out += '<div class="note sm">' + esc(T('ai_saved_key', { m: aiMask(cfg.key) })) + '</div>' +
-      '<div class="row-actions"><button class="btn" type="button" data-act="ai-run"' + (ui.aiLoading ? ' disabled' : '') + '>' +
-      (ui.aiLoading ? S.ai_loading : S.ai_run) + '</button></div>';
-  }
+  /* الزرار بيظهر دايمًا: التحليل جزء من الصفحة، مش مخبّي ورا وجود بيانات أو مفتاح */
+  if (!hasData) out += '<div class="note">' + S.ai_need_data + '</div>';
+  if (cfg.key) out += '<div class="note sm">' + esc(T('ai_saved_key', { m: aiMask(cfg.key) })) + '</div>';
+  else out += '<div class="note">' + S.ai_no_key + '</div>';
+  out += '<div class="row-actions">' +
+    '<button class="btn" type="button" data-act="ai-run"' + (ui.aiLoading ? ' disabled' : '') + '>' +
+    (ui.aiLoading ? S.ai_loading : S.ai_run) + '</button>' +
+    (cfg.key ? '' : '<button class="btn sec" type="button" data-act="ai-settings">' + S.ai_connect + '</button>') +
+    '</div>';
   if (ui.aiError) out += '<div class="msg bad" style="margin-top:8px">' + esc(ui.aiError) + '</div>';
   if (ui.aiResult) {
     out += '<div class="ai-out" style="margin-top:10px">' + aiFmt(ui.aiResult) + '</div>' +
@@ -141,6 +143,7 @@ function aiForm() {
 
 async function aiRun() {
   const cfg = aiCfg();
+  if (!mgrData().hasData) { ui.aiError = S.ai_need_data; ui.aiResult = ''; render(); return; }
   if (!cfg.key) { aiForm(); return; }
   if (ui.aiLoading) return;
   ui.aiLoading = true; ui.aiError = ''; render();

@@ -113,6 +113,7 @@ function viewManager() {
     out += '<div class="card"><h2>' + S.mgr_safe_title + '</h2>' +
       '<div class="msg">' + S.mgr_no_data + '</div>' +
       '<div class="note sm">' + S.mgr_no_data_hint + '</div></div>';
+    out += aiCard();
     out += '<div class="card"><div class="note sm">' + S.mgr_note + '</div></div>';
     return out;
   }
