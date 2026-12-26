@@ -40,6 +40,16 @@ function mgrCommitments(days) {
   return { list: list, total: total };
 }
 /* المتوسطات + المرتب الآمن */
+/* دخل متسجل بتاريخ جاي (زي مرتب دورة بيتقبض يوم 15) — مش داخل في المتوسط، بس بنقوله */
+function mgrUpcoming() {
+  const t = todayStr();
+  const lim = addDaysStr(t, 62);
+  const rows = state.tx.filter(function (x) { return x.type === 'income' && x.date > t && x.date <= lim; })
+    .sort(function (a, b) { return a.date.localeCompare(b.date); });
+  let sum = 0;
+  rows.forEach(function (x) { sum += x.amt; });
+  return { rows: rows, sum: sum };
+}
 function mgrData() {
   const cfg = mgrCfg();
   const months = [];
@@ -102,6 +112,15 @@ function mgrRec(d) {
 }
 
 /* ---------- الشاشة ---------- */
+function upcomingCard() {
+  const up = mgrUpcoming();
+  if (up.sum <= 0) return '';
+  return '<div class="card"><h2>' + S.mgr_up_title + '</h2><div class="rows">' +
+    up.rows.slice(0, 4).map(function (x) {
+      return '<div class="kv"><span class="k">' + esc(dateLabel(x.date)) + '</span><span class="v">' + fmtMoney(x.amt) + '</span></div>';
+    }).join('') +
+    '</div><div class="note sm" style="margin-top:6px">' + S.mgr_up_note + '</div></div>';
+}
 function viewManager() {
   const d = mgrData();
   const ym = ymNow();
@@ -113,6 +132,7 @@ function viewManager() {
     out += '<div class="card"><h2>' + S.mgr_safe_title + '</h2>' +
       '<div class="msg">' + S.mgr_no_data + '</div>' +
       '<div class="note sm">' + S.mgr_no_data_hint + '</div></div>';
+    out += upcomingCard();
     out += aiCard();
     out += '<div class="card"><div class="note sm">' + S.mgr_note + '</div></div>';
     return out;
@@ -148,6 +168,8 @@ function viewManager() {
     '</div>';
 
   /* توصية الأسبوع */
+  out += upcomingCard();
+
   const rec = mgrRec(d);
   out += '<div class="card"><h2>' + S.mgr_week_title + '</h2>' +
     '<div class="note">' + esc(rec || S.mgr_week_none) + '</div></div>';

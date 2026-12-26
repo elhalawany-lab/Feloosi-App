@@ -156,31 +156,34 @@ function manualSalaryTx(ym, catId) {
   });
 }
 function autoNote(cyc, st) {
-  return T('sal_tx_note', { l: cyc.label, n: st.present, d: fmtMoney(st.cfg.dayRate) }) +
+  return T('sal_tx_note', { l: cyc.label, n: st.present, d: fmtMoney(st.cfg.dayTotal) }) +
     (st.otHours ? ' ' + T('sal_tx_note_ot', { h: st.otHours }) : '');
 }
 async function syncCycle(cyc, allowCreate) {
   const st = cycleStats(cyc);
   const catId = salaryCatId();
   const auto = autoTxOfCycle(cyc.key);
-  const ym = cyc.start.slice(0, 7);
+  /* الفلوس بتتحسب في الشهر اللي بتتقبض فيه فعلاً (يوم الصرف)، مش شهر بداية الدورة:
+     دورة 21 ← 5 بتتصرف 15 في الشهر اللي بعده، فمكانها شهر الصرف. */
+  const payYm = cyc.payday.slice(0, 7);
   if (!st.total || st.total <= 0) {
     if (auto) await deleteTx(auto.id);
     return;
   }
   const note = autoNote(cyc, st);
   if (auto) {
-    if (auto.amt === st.total && auto.cat_id === catId && auto.date === cyc.start && auto.note === note) return;
+    if (auto.amt === st.total && auto.cat_id === catId && auto.date === cyc.payday && auto.note === note) return;
     await saveTx(Object.assign({}, auto, {
-      amt: st.total, cat_id: catId, date: cyc.start, ym: ym, note: note, updated_at: nowIso()
+      amt: st.total, cat_id: catId, date: cyc.payday, ym: payYm, note: note, updated_at: nowIso()
     }));
     return;
   }
   if (!allowCreate) return;
-  if (manualSalaryTx(ym, catId)) return;   /* فيه دخل مرتب بإيده — مش هنضيف نسخة تانية */
+  /* فيه دخل مرتب بإيده في شهر الصرف؟ مش هنضيف نسخة تانية (كان بيحصل ازدواج لما يتسجل يوم الصرف) */
+  if (manualSalaryTx(payYm, catId)) return;
   await saveTx({
     id: uid(), created_at: nowIso(), type: 'income', amt: st.total, cat_id: catId,
-    date: cyc.start, ym: ym, note: note, kind: 'salary_cycle', cycle_key: cyc.key
+    date: cyc.payday, ym: payYm, note: note, kind: 'salary_cycle', cycle_key: cyc.key
   });
 }
 async function syncSalaryIncome() {
@@ -272,10 +275,12 @@ function viewSalary() {
 
   const auto = autoTxOfCycle(cyc.key);
   const pay = paydayMatch(cyc, st);
+  const manualSame = manualSalaryTx(cyc.payday.slice(0, 7), salaryCatId());
   out += '<div class="card"><h2>' + S.sal_pay_title + '</h2>' +
     (auto
       ? '<div class="msg ok">' + esc(T('sal_auto_ok', { v: fmtMoneyCur(auto.amt), d: dateLabel(auto.date) })) + '</div>' +
-        '<div class="note sm">' + S.sal_auto_note + '</div>'
+        '<div class="note sm">' + S.sal_auto_note + '</div>' +
+        (manualSame ? '<div class="msg bad" style="margin-top:8px">' + S.sal_dup_warn + '</div>' : '')
       : pay.recorded
         ? '<div class="msg ok">' + esc(T('sal_pay_done', { d: dateLabel(cyc.payday), v: fmtMoney(pay.tx.amt) })) + '</div>' +
           '<div class="note sm">' + S.sal_auto_manual + '</div>'
