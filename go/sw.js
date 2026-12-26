@@ -4,7 +4,7 @@
 /* الـservice worker ده بيمسح كاشاته هو بس (feloosi-vN) — ومش بيلمس كاش أي تطبيق
    تاني على نفس الدومين، ولا كاش نسخة «الاختصار» اللي على /go/. */
 const OWN_CACHE = /^feloosi-go-v\d+$/;
-const CACHE = 'feloosi-go-v18';
+const CACHE = 'feloosi-go-v22';
 const ASSETS = [
   './',
   'index.html',
