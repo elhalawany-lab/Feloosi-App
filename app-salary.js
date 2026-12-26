@@ -133,6 +133,65 @@ function paydayMatch(cyc, st) {
   return { recorded: hits.length > 0, tx: hits[0] || null };
 }
 
+/* ---------- تسجيل دخل الدورة تلقائيًا ----------
+   كل دورة بتسجّل حركة دخل واحدة بس، محسوبة من أيام الحضور + الإضافي.
+   أي تعديل في الأيام أو الإضافي بيحدّث نفس الحركة (مش بيضيف واحدة تانية)،
+   ولو الدورة بقت صفر بتتشال. ولو هو سجّل دخل مرتب بإيده في نفس الشهر، مش بنعمل نسخة تانية. */
+function addDaysStr(ds, n) {
+  const d = new Date(ds + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function salaryCatId() {
+  const list = catsOf('income');
+  const c = list.find(function (x) { return x.name === S.sal_cat; }) || list[0];
+  return c ? c.id : null;
+}
+function autoTxOfCycle(key) {
+  return state.tx.find(function (t) { return t.kind === 'salary_cycle' && t.cycle_key === key; });
+}
+function manualSalaryTx(ym, catId) {
+  return state.tx.find(function (t) {
+    return t.type === 'income' && t.ym === ym && t.cat_id === catId && t.kind !== 'salary_cycle';
+  });
+}
+function autoNote(cyc, st) {
+  return T('sal_tx_note', { l: cyc.label, n: st.present, d: fmtMoney(st.cfg.dayRate) }) +
+    (st.otHours ? ' ' + T('sal_tx_note_ot', { h: st.otHours }) : '');
+}
+async function syncCycle(cyc, allowCreate) {
+  const st = cycleStats(cyc);
+  const catId = salaryCatId();
+  const auto = autoTxOfCycle(cyc.key);
+  const ym = cyc.start.slice(0, 7);
+  if (!st.total || st.total <= 0) {
+    if (auto) await deleteTx(auto.id);
+    return;
+  }
+  const note = autoNote(cyc, st);
+  if (auto) {
+    if (auto.amt === st.total && auto.cat_id === catId && auto.date === cyc.start && auto.note === note) return;
+    await saveTx(Object.assign({}, auto, {
+      amt: st.total, cat_id: catId, date: cyc.start, ym: ym, note: note, updated_at: nowIso()
+    }));
+    return;
+  }
+  if (!allowCreate) return;
+  if (manualSalaryTx(ym, catId)) return;   /* فيه دخل مرتب بإيده — مش هنضيف نسخة تانية */
+  await saveTx({
+    id: uid(), created_at: nowIso(), type: 'income', amt: st.total, cat_id: catId,
+    date: cyc.start, ym: ym, note: note, kind: 'salary_cycle', cycle_key: cyc.key
+  });
+}
+async function syncSalaryIncome() {
+  if (!state.loaded) return;
+  const cur = cycleForDate(todayStr());
+  await syncCycle(cur, true);
+  /* الدورة اللي فاتت: بنكمّل رقمها لو كان ناقص، بس مش بنكريت حركة لدورة قديمة */
+  const prev = cycleForDate(addDaysStr(cur.start, -1));
+  if (prev.key !== cur.key) await syncCycle(prev, false);
+}
+
 /* ---------- الشاشة ---------- */
 function estTag() { return ' <span class="badge mut">' + S.sal_est + '</span>'; }
 
@@ -211,12 +270,17 @@ function viewSalary() {
       : S.sal_rest_none) + '</div>' +
     '</div>';
 
+  const auto = autoTxOfCycle(cyc.key);
   const pay = paydayMatch(cyc, st);
   out += '<div class="card"><h2>' + S.sal_pay_title + '</h2>' +
-    (pay.recorded
-      ? '<div class="msg ok">' + esc(T('sal_pay_done', { d: dateLabel(cyc.payday), v: fmtMoney(pay.tx.amt) })) + '</div>'
-      : '<div class="note">' + esc(T('sal_pay_body', { d: dateLabel(cyc.payday), v: fmtMoney(st.total) })) + '</div>' +
-        '<div class="row-actions"><button class="btn" type="button" data-act="sal-record">' + S.sal_pay_btn + '</button></div>') +
+    (auto
+      ? '<div class="msg ok">' + esc(T('sal_auto_ok', { v: fmtMoneyCur(auto.amt), d: dateLabel(auto.date) })) + '</div>' +
+        '<div class="note sm">' + S.sal_auto_note + '</div>'
+      : pay.recorded
+        ? '<div class="msg ok">' + esc(T('sal_pay_done', { d: dateLabel(cyc.payday), v: fmtMoney(pay.tx.amt) })) + '</div>' +
+          '<div class="note sm">' + S.sal_auto_manual + '</div>'
+        : '<div class="note">' + esc(T('sal_pay_body', { d: dateLabel(cyc.payday), v: fmtMoney(st.total) })) + '</div>' +
+          '<div class="row-actions"><button class="btn" type="button" data-act="sal-record">' + S.sal_pay_btn + '</button></div>') +
     '</div>';
   return out;
 }
@@ -248,6 +312,7 @@ function otForm() {
     const att = attOf(cyc.key);
     att.ot[dt] = Math.round(((Number(att.ot[dt]) || 0) + p.value) * 100) / 100;
     await setAtt(cyc.key, { ot: att.ot });
+    try { await syncSalaryIncome(); } catch (e) {}
     closeModal(); toast(S.saved); render();
   };
 }
@@ -303,6 +368,7 @@ function salarySettingsForm() {
     });
     delete meta.dayRate; delete meta.otBasis; delete meta.boundary;
     await setMeta('salary', meta);
+    try { await syncSalaryIncome(); } catch (e) {}
     closeModal(); toast(S.saved); render();
   };
 }
