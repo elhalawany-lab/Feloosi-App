@@ -1,7 +1,7 @@
 /* فلوسي — الأساس: التخزين على الجهاز، الأرقام، التواريخ، التحقق، ومساعدات الواجهة */
 'use strict';
 
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 const DB_NAME = 'feloosi', DB_VER = 1, SCHEMA = 1;
 let DB = null;
 
